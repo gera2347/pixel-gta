@@ -87,6 +87,9 @@
   #btnFire { right: 20px; bottom: 20px; width: 90px; height: 90px; font-size: 28px; background: rgba(255,60,60,0.35); border-color: rgba(255,100,100,0.6); }
   #btnFire.hidden { display: none; }
   body.firemode #joy2 { display: none !important; }
+  body.fpSwipe #joy2 { display: none !important; }
+  body.fpSwipe #btnFire { width: 104px; height: 104px; }
+  body.fpSwipe #btnFire svg { width: 46%; height: 46%; }
   body.firemode #btnFire {
     right: 18px; bottom: 108px; width: 104px; height: 104px;
     background: rgba(255,60,60,0.5); border-color: rgba(255,120,120,0.85);
@@ -1962,6 +1965,15 @@ function updateKeyboardInput() {
       input.mx = kx / len;
       input.my = ky / len;
     }
+  } else if (isFirstPersonActive() && player.mode === 'foot') {
+    // 1-е лицо на телефоне: вперёд — по взгляду, вбок — стрейф
+    const a = player.angle;
+    const fwd = -joyVec.y, side = joyVec.x;
+    const wx = fwd * Math.cos(a) - side * Math.sin(a);
+    const wy = fwd * Math.sin(a) + side * Math.cos(a);
+    const len = Math.hypot(wx, wy);
+    if (len > 0.15) { input.mx = wx / len; input.my = wy / len; }
+    else { input.mx = 0; input.my = 0; }
   } else {
     // без клавиш — движение от мобильного джойстика (или ноль)
     input.mx = joyVec.x;
@@ -3024,7 +3036,7 @@ function updateSettingsUI() {
   if (settings.autoFire) tglAuto.classList.add('on');
   else tglAuto.classList.remove('on');
 
-  if (!settings.autoFire || settings.fireButton) btnFire.classList.remove('hidden');
+  if (!settings.autoFire || settings.fireButton || isFirstPersonActive()) btnFire.classList.remove('hidden');
   else btnFire.classList.add('hidden');
 
   tglFireBtn.textContent = settings.fireButton ? 'КНОПКА' : 'ДЖОЙСТИК';
@@ -3378,7 +3390,7 @@ function updatePlayerFoot(dt) {
   player.y = clamp(player.y, 10, WORLD_H - 10);
 
   const w = WEAPONS[player.currentWeapon];
-  const wantFire = input.fire || mouse.down || (settings.autoFire && aim.active);
+  const wantFire = input.fire || mouse.down || (settings.autoFire && aim.active && !isFirstPersonActive());
   if (wantFire) {
     if (w.auto || shootCooldown <= 0 || cheats.ammo) shootPlayer();
   }
@@ -5146,6 +5158,7 @@ function isFirstPersonActive() {
 
 function applyMode3D() {
   document.body.classList.toggle('mode3d', !!settings.mode3d);
+  document.body.classList.toggle('fpSwipe', isFirstPersonActive() && !!settings.swipeLook && isTouchDevice);
   if (!settings.mode3d) {
     releasePointerLock();
     document.body.classList.remove('fpMode');
@@ -5179,6 +5192,7 @@ function draw3D(dt) {
   const fpCar = isFirstPersonActive() && inCar && alive;
   const fpActive = fpFoot || fpCar;
   document.body.classList.toggle('fpMode', fpActive);
+  document.body.classList.toggle('fpSwipe', fpActive && !!settings.swipeLook && isTouchDevice);
   if (!fpActive && document.pointerLockElement === canvas3d) releasePointerLock();
   const fpLocked = !!fpActive && document.pointerLockElement === canvas3d;
   if (bodyFlagCache.fpLocked !== fpLocked) {
