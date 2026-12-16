@@ -2245,6 +2245,7 @@ let damageFlash = 0;
 let deathTimer = 0;
 let shakeAmount = 0;
 let paused = false;
+let mapOpen = false, mapDrawn = false;
 let gameTime = 0;
 let wantedLevel = 0;
 let wantedDecay = 0;
@@ -6240,7 +6241,6 @@ function updateRadio() {
 // ---------- КАРТА ----------
 const mapScreen = document.getElementById('mapScreen');
 const mapCanvas = document.getElementById('mapCanvas');
-let mapOpen = false, mapDrawn = false;
 
 function resizeMapCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
