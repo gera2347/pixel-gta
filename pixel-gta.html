@@ -1105,18 +1105,7 @@
     #shopInner { padding: 18px; border-radius: 18px; }
   }
 
-  /* ===== МЕМНЫЙ СЛОЙ И БОТ ===== */
-  #memeHud {
-    position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%) translateY(12px);
-    z-index: 30; pointer-events: none;
-    font-family: 'Arial Black', Impact, sans-serif; font-style: italic;
-    font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase;
-    color: #fff; text-shadow: 0 2px 0 #000, 0 0 18px rgba(255,61,141,0.75);
-    background: rgba(8,8,12,0.72); border: 1px solid rgba(255,61,141,0.55);
-    border-radius: 10px; padding: 8px 16px; max-width: 84vw; text-align: center;
-    opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease;
-  }
-  #memeHud.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* ===== БОТ: индикатор автопилота ===== */
   #botBadge {
     position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%);
     z-index: 30; pointer-events: none; display: none;
@@ -1134,8 +1123,7 @@
 <canvas id="game"></canvas>
 <canvas id="game3d"></canvas>
 <div id="hud">$00000000</div>
-<div id="memeHud"></div>
-<div id="botBadge">БОТ-СИГМА · <b id="botBadgeState">АВТОПИЛОТ</b></div>
+<div id="botBadge">АВТОПИЛОТ</div>
 <div id="hpbar"><div id="hpfill"></div></div>
 <div id="weaponHud">Пистолет</div>
 <div id="wantedStars"></div>
@@ -1265,7 +1253,13 @@
       </div>
     </div>
     <div class="setRow">
-      <div class="setLabel">Бот-сигма
+      <div class="setLabel">Бандиты на улицах
+        <small>Сколько их в городе: 0 — ни одного, дальше по нарастающей</small>
+      </div>
+      <button class="setChoice" id="tglGang">9</button>
+    </div>
+    <div class="setRow">
+      <div class="setLabel">Автопилот (бот)
         <small>Автопилот: сам целится с упреждением, стреляет и уворачивается от пуль. Клавиша B</small>
       </div>
       <div class="toggle" id="tglBot">
@@ -1362,7 +1356,8 @@ const LS = (function() {
 const settings = { autoFire: true, mode3d: false, firstPerson: false, timeMode: 'auto', weather: 'clear', radio: true, shadows: true, zoom: (Math.min(window.innerWidth || 1280, window.innerHeight || 720) < 620 ? 1.2 : 1.6), cameraWalls: false, swipeLook: !(('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0),
   shake: !(('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0),
   fireButton: false,
-  bot: false };
+  bot: false,
+  gangCount: 9 };
 let fpPitch = 0;
 let carLookYaw = 0;
 const cheats = { god: false, ammo: false, speed: false, noSpawn: false };
@@ -2285,6 +2280,7 @@ function loadSave() {
     if (typeof data.shake === 'boolean') settings.shake = data.shake;
     if (typeof data.fireButton === 'boolean') settings.fireButton = data.fireButton;
     if (typeof data.bot === 'boolean') settings.bot = data.bot;
+    if (typeof data.gangCount === 'number') settings.gangCount = data.gangCount;
     if (data.playerPos && typeof data.playerPos.x === 'number') {
       player.x = data.playerPos.x;
       player.y = data.playerPos.y;
@@ -2314,6 +2310,7 @@ function saveGame() {
       shake: settings.shake,
       fireButton: settings.fireButton,
       bot: settings.bot,
+      gangCount: settings.gangCount,
       playerPos: { x: player.x, y: player.y, angle: player.angle }
     }));
   } catch (e) {}
@@ -2632,8 +2629,6 @@ Bullet.prototype.update = function(dt) {
         if (p.hp <= 0) {
           p.dead = true;
           score += p.type === 'cop' ? 30 : (p.type === 'gang' ? 20 : 15);
-          if (p.type !== 'civil') showMeme(pick(MEME_KILL), 70);
-          else showMeme(pick(MEME_CIVIL), 70);
           if (p.type === 'civil') addWanted(0.5);
           else if (p.type === 'cop') addWanted(1);
           else if (p.type === 'gang') addWanted(0.2);
@@ -2915,7 +2910,7 @@ let carSpawnCooldown = 0;
 for (let i = 0; i < 12; i++) spawnNPCCarNear();
 for (let i = 0; i < TARGET_CIVIL; i++) spawnPedNear('civil');
 for (let i = 0; i < getTargetCops(); i++) spawnPedNear('cop');
-for (let i = 0; i < TARGET_GANG; i++) spawnPedNear('gang');
+for (let i = 0; i < settings.gangCount; i++) spawnPedNear('gang');
 
 function getTargetPos() {
   if (player.mode === 'car' && player.car) return { x: player.car.x, y: player.car.y };
@@ -2943,8 +2938,8 @@ function triggerDeath() {
   score = Math.max(0, score - 50);
   document.getElementById('deathScreen').classList.add('show');
   const ds = document.getElementById('deathSubtitle');
-  if (ds) ds.textContent = pick(MEME_DEATH) + ' · возрождение...';
-  showMeme(pick(MEME_DEATH), 120);
+  if (ds) ds.textContent = 'возрождение...';
+  updateBotBadge();
   joyEnd(); joy2End();
   input.fire = false;
   aim.active = false;
@@ -2973,6 +2968,7 @@ function respawnPlayer() {
   camera.x = clamp(player.x - viewW() / 2, 0, Math.max(0, WORLD_W - viewW()));
   camera.y = clamp(player.y - viewH() / 2, 0, Math.max(0, WORLD_H - viewH()));
   document.getElementById('deathScreen').classList.remove('show');
+  updateBotBadge();
   hudCache.stars = -1; hudCache.hp = null; hudCache.shopDist = -1;
 }
 function skipDeath() {
@@ -2997,9 +2993,11 @@ function openShop() {
   input.fire = false;
   mouse.down = false;
   releasePointerLock();
+  updateBotBadge();
 }
 function closeShop() {
   shopOpen = false;
+  updateBotBadge();
   shopReopenBlocked = true;
   shopEl.classList.add('hidden');
 }
@@ -3064,7 +3062,9 @@ const tglSwipe = document.getElementById('tglSwipe');
 const tglShake = document.getElementById('tglShake');
 const tglFireBtn = document.getElementById('tglFireBtn');
 const tglBot = document.getElementById('tglBot');
+const tglGang = document.getElementById('tglGang');
 const ZOOM_STEPS = [1.0, 1.3, 1.6, 2.0, 2.4];
+const GANG_STEPS = [0, 3, 9, 18, 30, 60, 120];
 
 function applyShadows() {
   if (!renderer3) return;
@@ -3112,7 +3112,8 @@ function updateSettingsUI() {
   else tglShake.classList.remove('on');
   if (settings.bot) tglBot.classList.add('on');
   else tglBot.classList.remove('on');
-  document.body.classList.toggle('botOn', !!settings.bot);
+  updateBotBadge();
+  tglGang.textContent = settings.gangCount > 0 ? String(settings.gangCount) : 'НЕТ';
 }
 function toggleFirstPerson() {
   settings.firstPerson = !settings.firstPerson;
@@ -3183,6 +3184,35 @@ tglFireBtn.addEventListener('click', function() {
   playTone(settings.fireButton ? 900 : 520, 0.08, 'sine', 0.07);
 });
 tglBot.addEventListener('click', function() { toggleBot(); });
+tglGang.addEventListener('click', function() {
+  let i = GANG_STEPS.indexOf(settings.gangCount);
+  if (i < 0) i = GANG_STEPS.indexOf(9);
+  settings.gangCount = GANG_STEPS[(i + 1) % GANG_STEPS.length];
+  applyGangCount();
+  updateSettingsUI();
+  saveGame();
+  playTone(settings.gangCount ? 700 : 340, 0.07, 'sine', 0.06);
+});
+
+// Приводим число бандитов к настройке: лишних убираем, недостающих спавним
+function applyGangCount() {
+  const target = Math.max(0, Math.min(140, settings.gangCount | 0));
+  let alive = [];
+  for (const p of peds) if (!p.dead && p.type === 'gang') alive.push(p);
+  if (alive.length > target) {
+    const c = getPlayerCenter();
+    alive.sort(function(a, b) {
+      return dist(b.x, b.y, c.x, c.y) - dist(a.x, a.y, c.x, c.y);
+    });
+    for (let i = 0; i < alive.length - target; i++) alive[i].dead = true;
+  } else {
+    let guard = 0;
+    for (let i = alive.length; i < target && guard < target * 8 + 200; i++) {
+      guard++;
+      if (!spawnPedNear('gang')) { i--; if (guard > target * 8 + 200) break; }
+    }
+  }
+}
 tglShake.addEventListener('click', function() {
   settings.shake = !settings.shake;
   updateSettingsUI();
@@ -3318,6 +3348,7 @@ for (const btn of document.querySelectorAll('.spawnBtn')) {
 function togglePause() {
   if (shopOpen) return;
   paused = !paused;
+  updateBotBadge();
   closeWeaponPicker();
   if (paused && mapOpen) toggleMap(false);
   if (paused) {
@@ -3391,38 +3422,13 @@ function toggleCar() {
 }
 
 
-// ===== МЕМЫ =====
-const MEME_DEATH = ['skills issue', 'ну ты и клоун', 'это было не по плану', 'вайпнулся как лох',
-  'скибиди доп доп да', 'не баг, а фича', 'я в домике', 'так, это не я', 'ну и зачем'];
-const MEME_KILL = ['+1 сигма', 'фраг', 'он просто испарился', 'GG WP', 'это база', 'минус один',
-  'всё, он в астрале', 'skill issue у него', 'чисто на скилле'];
-const MEME_CIVIL = ['а он просто мимо шёл', 'ой', 'гражданский, ну бывает', 'это был не он'];
-const MEME_IDLE = ['бабушка звонила, ты не взял', 'это не баг, это фича', 'где-то плачет один полицейский',
-  'город живёт, ты стреляешь', 'кто-то оставил машину без присмотра', 'уровень сигмы растёт',
-  'скибиди доп доп да', 'ну и денёк'];
-const memeEl = document.getElementById('memeHud');
-let memeTimer = 0, idleMemeTimer = 900 + Math.random() * 600;
-function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function showMeme(text, frames) {
-  if (!memeEl) return;
-  memeEl.textContent = text;
-  memeEl.classList.add('show');
-  memeTimer = frames || 110;
-}
-function updateMeme(dt) {
-  if (memeTimer > 0) {
-    memeTimer -= dt;
-    if (memeTimer <= 0 && memeEl) memeEl.classList.remove('show');
-  }
-  idleMemeTimer -= dt;
-  if (idleMemeTimer <= 0) {
-    idleMemeTimer = 1100 + Math.random() * 900;
-    if (!paused && !shopOpen && !mapOpen && deathTimer <= 0) showMeme(pick(MEME_IDLE), 120);
-  }
-}
-
 // ===== БОТ-СИГМА =====
-const bot = { target: null, strafe: 1, strafeT: 0, lastX: 0, lastY: 0, stuckT: 0 };
+const bot = { target: null, strafe: 1, strafeT: 0, lastX: 0, lastY: 0, stuckT: 0, tvel: { x: 0, y: 0 } };
+
+function updateBotBadge() {
+  document.body.classList.toggle('botOn',
+    !!settings.bot && !paused && !shopOpen && !mapOpen && deathTimer <= 0);
+}
 
 function toggleBot() {
   settings.bot = !settings.bot;
@@ -3431,10 +3437,8 @@ function toggleBot() {
     joyEnd(); joy2End();
     input.fire = false; input.mx = 0; input.my = 0;
     bot.lastX = player.x; bot.lastY = player.y; bot.stuckT = 0;
-    showMeme(pick(['БОТ В ДЕЛЕ', 'скибиди-бот активирован', 'человек ушёл — бот остался', 'автопилот: расслабься']), 120);
   } else {
     input.fire = false; input.mx = 0; input.my = 0;
-    showMeme('бот ушёл на обед', 90);
   }
   updateSettingsUI();
   saveGame();
@@ -3457,13 +3461,25 @@ function botLineClear(tx, ty) {
   return true;
 }
 
-// Упреждение: куда стрелять, чтобы попасть в движущуюся цель
-function botAimAngle(ent, bulletSpeed) {
+// Упреждение: точка, где цель окажется к моменту прилёта пули
+function botAimPoint(ent, bulletSpeed) {
   const d = dist(ent.x, ent.y, player.x, player.y);
-  const tHit = d / (bulletSpeed || 14);
-  const ex = ent.x + Math.cos(ent.angle || 0) * (ent.speed || 0) * tHit;
-  const ey = ent.y + Math.sin(ent.angle || 0) * (ent.speed || 0) * tHit;
-  return Math.atan2(ey - player.y, ex - player.x);
+  const frames = d / (bulletSpeed || 14);
+  return { x: ent.x + bot.tvel.x * frames, y: ent.y + bot.tvel.y * frames };
+}
+
+// На линии огня гражданский? Тогда не стреляем — незачем ловить розыск
+function botFriendOnLine(ent, distMax) {
+  const ang = Math.atan2(ent.y - player.y, ent.x - player.x);
+  const ux = Math.cos(ang), uy = Math.sin(ang);
+  for (const p of peds) {
+    if (p.dead || p.type !== 'civil') continue;
+    const rx = p.x - player.x, ry = p.y - player.y;
+    const along = rx * ux + ry * uy;
+    if (along <= 0 || along > distMax) continue;
+    if (Math.abs(rx * uy - ry * ux) < 9) return true;
+  }
+  return false;
 }
 
 function botPickWeapon(bd) {
@@ -3481,16 +3497,38 @@ function botUpdate(dt) {
     return;
   }
 
-  // Цель: ближайший коп или бандит
+  // --- Цель: держим текущую, пока жива и рядом; иначе выбираем лучшую ---
+  const prev = bot.target;
   let target = null, bd = Infinity;
-  for (const p of peds) {
-    if (p.dead || p.type === 'civil') continue;
-    const d = dist(p.x, p.y, player.x, player.y);
-    if (d < 900 && d < bd) { bd = d; target = p; }
+  if (prev && !prev.dead && dist(prev.x, prev.y, player.x, player.y) < 820) {
+    target = prev;
+    bd = dist(prev.x, prev.y, player.x, player.y);
+  } else {
+    let bestScore = Infinity;
+    for (const p of peds) {
+      if (p.dead || p.type === 'civil') continue;
+      const d = dist(p.x, p.y, player.x, player.y);
+      if (d > 950) continue;
+      const score = d + (p.aggro ? 0 : 200) + (botLineClear(p.x, p.y) ? 0 : 400);
+      if (score < bestScore) { bestScore = score; target = p; }
+    }
+    if (target) bd = dist(target.x, target.y, player.x, player.y);
   }
+  if (bot.target !== target) { bot.tvel.x = 0; bot.tvel.y = 0; }
   bot.target = target;
 
-  // Уклонение от летящих в нас пуль — приоритет выше стрельбы
+  // --- Реальная скорость цели: для точного упреждения ---
+  if (target) {
+    if (target._bx === undefined) { target._bx = target.x; target._by = target.y; }
+    const k = Math.max(0.2, dt);
+    const vx = (target.x - target._bx) / k;
+    const vy = (target.y - target._by) / k;
+    bot.tvel.x = bot.tvel.x * 0.55 + vx * 0.45;
+    bot.tvel.y = bot.tvel.y * 0.55 + vy * 0.45;
+    target._bx = target.x; target._by = target.y;
+  }
+
+  // --- Уклонение от пуль: приоритет выше стрельбы ---
   let moveX = 0, moveY = 0;
   let bestDodge = null;
   for (const b of enemyBullets) {
@@ -3499,41 +3537,39 @@ function botUpdate(dt) {
     const vlen = Math.hypot(b.vx, b.vy) || 1;
     const ux = b.vx / vlen, uy = b.vy / vlen;
     const along = rx * ux + ry * uy;
-    if (along <= 0) continue;
+    if (along <= 2) continue;
     const perp = Math.abs(rx * uy - ry * ux);
-    if (perp > 26) continue;
-    const tHit = along / vlen;
-    if (tHit > 34) continue;
+    if (perp > 30) continue;
+    const tHit = along / (vlen * Math.max(0.35, dt));
+    if (tHit > 42) continue;
     if (!bestDodge || tHit < bestDodge.t) bestDodge = { t: tHit, px: -uy, py: ux };
   }
   if (bestDodge) {
-    // Вбок от пули; если там стена — ищем ближайшее свободное отклонение
     const base = Math.atan2(bestDodge.py, bestDodge.px);
-    for (const off of [0, 0.79, -0.79, 1.57, -1.57, 2.36, -2.36, Math.PI]) {
+    for (const off of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) {
       const nx = Math.cos(base + off), ny = Math.sin(base + off);
       if (botFree(nx, ny)) { moveX = nx; moveY = ny; break; }
     }
   }
 
-  // Без уклонения — держим дистанцию и стрейфим
+  // --- Позиция: держим дистанцию, стрейфим, при отсутствии врагов — к магазину ---
   if (!moveX && !moveY) {
     if (target) {
-      const ax = Math.cos(Math.atan2(target.y - player.y, target.x - player.x));
-      const ay = Math.sin(Math.atan2(target.y - player.y, target.x - player.x));
+      const angTo = Math.atan2(target.y - player.y, target.x - player.x);
+      const ax = Math.cos(angTo), ay = Math.sin(angTo);
       bot.strafeT -= dt;
-      if (bot.strafeT <= 0) { bot.strafe = Math.random() < 0.5 ? -1 : 1; bot.strafeT = 50 + Math.random() * 50; }
+      if (bot.strafeT <= 0) { bot.strafe = Math.random() < 0.5 ? -1 : 1; bot.strafeT = 45 + Math.random() * 45; }
       if (bd > 300) { moveX = ax; moveY = ay; }
-      else if (bd < 120) { moveX = -ax; moveY = -ay; }
+      else if (bd < 160) { moveX = -ax; moveY = -ay; }
       else { moveX = -ay * bot.strafe; moveY = ax * bot.strafe; }
     } else {
-      // Врагов нет — идём к магазину, там жизнь
       const dx = SHOP_X - player.x, dy = SHOP_Y - player.y;
       const d = Math.hypot(dx, dy) || 1;
       if (d > 140) { moveX = dx / d; moveY = dy / d; }
     }
   }
 
-  // Обход стен и антизастревание
+  // --- Обход стен и антизастревание ---
   if (moveX || moveY) {
     if (!botFree(moveX, moveY)) {
       const a = Math.atan2(moveY, moveX);
@@ -3557,13 +3593,14 @@ function botUpdate(dt) {
     input.mx = 0; input.my = 0;
   }
 
-  // Стрельба: точный угол с упреждением + проверка линии огня
+  // --- Огонь: строго по упреждённой точке, только при чистой линии ---
   if (target) {
     const w = WEAPONS[player.currentWeapon];
     botPickWeapon(bd);
-    player.angle = botAimAngle(target, w.bulletSpeed);
-    const clear = botLineClear(target.x, target.y);
-    input.fire = clear && bd < 560;
+    const ap = botAimPoint(target, w.bulletSpeed);
+    player.angle = Math.atan2(ap.y - player.y, ap.x - player.x);
+    const dAim = dist(ap.x, ap.y, player.x, player.y);
+    input.fire = dAim < 700 && botLineClear(ap.x, ap.y) && !botFriendOnLine(target, dAim);
   } else {
     input.fire = false;
     if (moveX || moveY) player.angle = Math.atan2(moveY, moveX);
@@ -3577,7 +3614,8 @@ function shootPlayer() {
   shootCooldown = cheats.ammo ? 0 : w.cooldown;
   const pellets = w.pellets || 1;
   for (let i = 0; i < pellets; i++) {
-    const spread = (Math.random() - 0.5) * w.spread * 2;
+    // Бот стреляет без разброса — идеальная точность
+    const spread = settings.bot ? 0 : (Math.random() - 0.5) * w.spread * 2;
     bullets.push(new Bullet(player.x, player.y, player.angle + spread, 'player', w.bulletSpeed, w.damage, w.color));
   }
   spawnMuzzleFlash(player.x + Math.cos(player.angle) * 12, player.y + Math.sin(player.angle) * 12, player.angle);
@@ -3623,6 +3661,11 @@ function updatePlayerFoot(dt) {
   const w = WEAPONS[player.currentWeapon];
   const wantFire = input.fire || mouse.down || (settings.autoFire && aim.active && !isFirstPersonActive());
   if (wantFire) {
+    // Бот: доводим угол в самый момент выстрела (после сдвига за кадр)
+    if (settings.bot && bot.target && !bot.target.dead) {
+      const apNow = botAimPoint(bot.target, w.bulletSpeed);
+      player.angle = Math.atan2(apNow.y - player.y, apNow.x - player.x);
+    }
     if (w.auto || shootCooldown <= 0 || cheats.ammo) shootPlayer();
   }
 }
@@ -3665,7 +3708,7 @@ function update(dt) {
 
   updateKeyboardInput();
   if (settings.bot) botUpdate(dt);
-  updateMeme(dt);
+  if (settings.bot) updateBotBadge();
 
   // Обзор правым джойстиком (телефон): плавное вращение камеры
   if (isFirstPersonActive() && (lookVec.x || lookVec.y)) {
@@ -3719,7 +3762,7 @@ function update(dt) {
     const targetCops = getTargetCops();
     const civilNeed = Math.max(0, TARGET_CIVIL - civilCount);
     const copNeed = Math.max(0, targetCops - copCount);
-    const gangNeed = Math.max(0, TARGET_GANG - gangCount);
+    const gangNeed = Math.max(0, (settings.gangCount | 0) - gangCount);
     const totalNeed = civilNeed + copNeed + gangNeed;
 
     spawnCooldown -= dt;
@@ -6283,6 +6326,7 @@ function toggleMap(force) {
   if (next && (paused || shopOpen || deathTimer > 0)) return;
   mapOpen = next;
   mapScreen.classList.toggle('hidden', !mapOpen);
+  updateBotBadge();
   const hint = document.getElementById('mapCloseHint');
   if (hint) hint.textContent = isTouchDevice ? 'Тап — закрыть' : 'M / Esc — закрыть';
   if (mapOpen) {
